@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1c35325d343685841b323efe3375269b, type: 3}
+  m_Name: DefaultSlotConfig
+  m_EditorClassIdentifier: SlotMachine.Core::SlotMachine.Core.SlotMachineConfig
+  _startingCredits: 1000
+  _freeRefillAmount: 500
+  _betSteps: 0a000000190000003200000064000000i
+  _defaultBetIndex: 0
+  _symbols:
+  - _id: 0
+    _displayName: 7
+    _sprite: {fileID: 2193077994593488821, guid: 0fdbccc3346226843bf017cedcbcabfa, type: 3}
+    _weight: 1
+    _threeOfAKindMultiplier: 50
+  - _id: 1
+    _displayName: BAR
+    _sprite: {fileID: -4945717182177459964, guid: f61d3f18bc276ec4ba85f3b76cbb3b9d, type: 3}
+    _weight: 2
+    _threeOfAKindMultiplier: 25
+  - _id: 2
+    _displayName: Bell
+    _sprite: {fileID: -2391669244243282240, guid: 8f742b5bb5aa58d458ff153a991daa7c, type: 3}
+    _weight: 3
+    _threeOfAKindMultiplier: 15
+  - _id: 3
+    _displayName: Cherry
+    _sprite: {fileID: -5620835742497143143, guid: e156a3cc1c9c8f44aa8f164bf92483a7, type: 3}
+    _weight: 4
+    _threeOfAKindMultiplier: 10
+  _reelStripOrder: 00000000010000000200000003000000i
+  _baseSpinDurationSeconds: 1.15
+  _reelStopStaggerSeconds: 0.45
+  _spinSpeedSymbolsPerSecond: 14

@@ -354,6 +354,7 @@ namespace SlotMachine.Editor
                 }
             }
 
+            sprites.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
             return sprites;
         }
     }

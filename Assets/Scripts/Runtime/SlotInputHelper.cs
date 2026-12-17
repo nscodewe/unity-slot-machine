@@ -16,7 +16,7 @@ namespace SlotMachine.Runtime
         /// </summary>
         public static EventSystem EnsureInputSystemEventSystem()
         {
-            EventSystem existing = Object.FindFirstObjectByType<EventSystem>();
+            EventSystem existing = Object.FindAnyObjectByType<EventSystem>();
             if (existing == null)
             {
                 var go = new GameObject("EventSystem");

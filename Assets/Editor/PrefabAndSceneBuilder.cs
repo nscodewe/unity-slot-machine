@@ -442,6 +442,9 @@ namespace SlotMachine.Editor
 
             viewRoot.ConfigureReferences(config, reels, leverView, hudView, popupView);
 
+            SlotMachineController controller = canvasObj.AddComponent<SlotMachineController>();
+            controller.ConfigureReferences(viewRoot);
+
             EditorSceneManager.SaveScene(scene, ScenePath);
         }
 

@@ -89,5 +89,46 @@ namespace SlotMachine.Runtime
                 _statusText.text = statusMessage ?? string.Empty;
             }
         }
+
+        public void SetControlsInteractable(
+            bool canSpin,
+            bool canDecreaseBet,
+            bool canIncreaseBet,
+            bool canOpenModals,
+            bool canResetCredits)
+        {
+            if (_spinButton != null)
+            {
+                _spinButton.interactable = canSpin;
+            }
+
+            if (_betDecreaseButton != null)
+            {
+                _betDecreaseButton.interactable = canDecreaseBet;
+            }
+
+            if (_betIncreaseButton != null)
+            {
+                _betIncreaseButton.interactable = canIncreaseBet;
+            }
+
+            if (_paytableButton != null)
+            {
+                _paytableButton.interactable = canOpenModals;
+            }
+
+            if (_resetCreditsButton != null)
+            {
+                _resetCreditsButton.interactable = canResetCredits;
+            }
+        }
+
+        public void SetPaylineHighlight(Color color)
+        {
+            if (_paylineHighlight != null)
+            {
+                _paylineHighlight.color = color;
+            }
+        }
     }
 }

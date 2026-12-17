@@ -107,5 +107,16 @@ namespace SlotMachine.Core
             Credits = checked(Credits + amount);
             CreditsChanged?.Invoke(Credits);
         }
+
+        public void ResetCredits(int amount)
+        {
+            if (amount < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(amount), "Credits cannot be negative.");
+            }
+
+            Credits = amount;
+            CreditsChanged?.Invoke(Credits);
+        }
     }
 }

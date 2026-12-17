@@ -183,6 +183,17 @@ namespace SlotMachine.Core
             return true;
         }
 
+        public bool TryResetCredits(int targetCredits)
+        {
+            if (State != SlotGameState.Idle)
+            {
+                return false;
+            }
+
+            Wallet.ResetCredits(targetCredits);
+            return true;
+        }
+
         private void SetState(SlotGameState nextState)
         {
             if (State == nextState)

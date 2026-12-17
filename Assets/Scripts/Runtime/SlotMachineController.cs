@@ -1,0 +1,365 @@
+using System;
+using SlotMachine.Core;
+using UnityEngine;
+
+namespace SlotMachine.Runtime
+{
+    /// <summary>
+    /// Orchestrates player input, RNG spin execution, HUD state, and modal dialogs
+    /// by bridging <see cref="SlotGameSession"/> with <see cref="SlotMachineViewRoot"/>.
+    /// </summary>
+    public sealed class SlotMachineController : MonoBehaviour
+    {
+        private enum PendingConfirmAction
+        {
+            None = 0,
+            RefillCredits = 1,
+            ResetCredits = 2
+        }
+
+        [SerializeField] private SlotMachineViewRoot _viewRoot;
+
+        private SlotGameSession _session;
+        private PendingConfirmAction _pendingConfirmAction;
+
+        public SlotGameSession Session => _session;
+        public SlotMachineViewRoot ViewRoot => _viewRoot;
+
+        public void ConfigureReferences(SlotMachineViewRoot viewRoot)
+        {
+            _viewRoot = viewRoot;
+        }
+
+        private void Awake()
+        {
+            if (_viewRoot == null)
+            {
+                _viewRoot = GetComponent<SlotMachineViewRoot>();
+            }
+
+            InitializeSession(new SystemRandomProvider());
+            BindUiEvents();
+            RefreshAllViews();
+        }
+
+        private void OnDestroy()
+        {
+            UnbindUiEvents();
+        }
+
+        private void Update()
+        {
+            if (_session == null || _viewRoot == null)
+            {
+                return;
+            }
+
+            if (_viewRoot.PopupDialogView != null && _viewRoot.PopupDialogView.IsAnyModalOpen)
+            {
+                return;
+            }
+
+            if (SlotInputHelper.WasSpinShortcutPressedThisFrame())
+            {
+                HandleSpinRequested();
+            }
+        }
+
+        /// <summary>
+        /// Allows automated tests to inject a deterministic <see cref="IRandomProvider"/>.
+        /// </summary>
+        public void InitializeSession(IRandomProvider randomProvider)
+        {
+            if (_viewRoot == null || _viewRoot.Config == null)
+            {
+                return;
+            }
+
+            _session = SlotGameSession.FromConfig(_viewRoot.Config, randomProvider ?? new SystemRandomProvider());
+            _pendingConfirmAction = PendingConfirmAction.None;
+            RefreshAllViews();
+        }
+
+        public void HandleSpinRequested()
+        {
+            if (_session == null || _viewRoot == null)
+            {
+                return;
+            }
+
+            if (_viewRoot.PopupDialogView != null && _viewRoot.PopupDialogView.IsAnyModalOpen)
+            {
+                return;
+            }
+
+            if (_session.State != SlotGameState.Idle)
+            {
+                return;
+            }
+
+            if (!_session.Wallet.CanAffordCurrentBet)
+            {
+                if (_session.NeedsRefill)
+                {
+                    OpenRefillPrompt();
+                }
+                else
+                {
+                    _viewRoot.HudView?.SetStatus("LOWER BET OR RESET CREDITS");
+                }
+
+                return;
+            }
+
+            if (!_session.TryBeginSpin(out SpinOutcome outcome))
+            {
+                return;
+            }
+
+            // Update credits immediately on bet deduction and lock controls.
+            RefreshHudState();
+            _viewRoot.HudView?.SetStatus("SPINNING...");
+
+            // M3 immediate outcome display: sync each ReelView to the exact RNG stop index.
+            for (int i = 0; i < _viewRoot.Reels.Length; i++)
+            {
+                _viewRoot.Reels[i]?.ShowOutcomeImmediate(_session.ReelStrips[i], outcome.StopIndices[i], ResolveSymbolSprite);
+            }
+
+            WinResult result = _session.CompleteSpinAnimation();
+            if (result.IsWin)
+            {
+                string symbolName = GetSymbolDisplayName(result.MatchedSymbol);
+                _viewRoot.HudView?.SetWin(result.Payout);
+                _viewRoot.HudView?.SetStatus($"WIN! 3x {symbolName} (+{result.Payout:N0})");
+                _session.FinishWinPresentation();
+            }
+            else
+            {
+                _viewRoot.HudView?.SetStatus(_session.NeedsRefill ? "OUT OF CREDITS" : "NO WIN — TRY AGAIN");
+            }
+
+            RefreshHudState();
+
+            if (_session.NeedsRefill)
+            {
+                OpenRefillPrompt();
+            }
+        }
+
+        public void HandleBetDelta(int delta)
+        {
+            if (_session == null || _session.State != SlotGameState.Idle)
+            {
+                return;
+            }
+
+            if (_session.TryAdjustBet(delta))
+            {
+                RefreshHudState();
+                _viewRoot.HudView?.SetStatus($"BET SET TO {_session.Wallet.CurrentBet:N0}");
+            }
+        }
+
+        public void OpenPaytableModal()
+        {
+            if (_session == null || _session.State != SlotGameState.Idle)
+            {
+                return;
+            }
+
+            _pendingConfirmAction = PendingConfirmAction.None;
+            _viewRoot.PopupDialogView?.ShowPaytable();
+        }
+
+        public void OpenResetCreditsPrompt()
+        {
+            if (_session == null || _session.State != SlotGameState.Idle)
+            {
+                return;
+            }
+
+            _pendingConfirmAction = PendingConfirmAction.ResetCredits;
+            _viewRoot.PopupDialogView?.ShowConfirm(
+                "RESET VIRTUAL CREDITS",
+                $"Reset virtual credits to {_viewRoot.Config.StartingCredits:N0}?");
+        }
+
+        public void OpenRefillPrompt()
+        {
+            if (_session == null || _viewRoot == null)
+            {
+                return;
+            }
+
+            _pendingConfirmAction = PendingConfirmAction.RefillCredits;
+            _viewRoot.PopupDialogView?.ShowConfirm(
+                "REFILL VIRTUAL CREDITS",
+                $"Out of virtual credits! Add {_viewRoot.Config.FreeRefillAmount:N0} free virtual credits to keep playing?");
+        }
+
+        private void HandleConfirmYes()
+        {
+            if (_session == null || _viewRoot == null)
+            {
+                return;
+            }
+
+            PendingConfirmAction action = _pendingConfirmAction;
+            _pendingConfirmAction = PendingConfirmAction.None;
+            _viewRoot.PopupDialogView?.HideAll();
+
+            if (action == PendingConfirmAction.RefillCredits)
+            {
+                if (_session.TryGrantFreeRefill())
+                {
+                    _viewRoot.HudView?.SetStatus($"ADDED {_viewRoot.Config.FreeRefillAmount:N0} FREE CREDITS");
+                }
+            }
+            else if (action == PendingConfirmAction.ResetCredits)
+            {
+                if (_session.TryResetCredits(_viewRoot.Config.StartingCredits))
+                {
+                    _viewRoot.HudView?.SetWin(0);
+                    _viewRoot.HudView?.SetStatus("CREDITS RESET — READY TO SPIN");
+                }
+            }
+
+            RefreshHudState();
+        }
+
+        private void HandleConfirmNo()
+        {
+            _pendingConfirmAction = PendingConfirmAction.None;
+            _viewRoot?.PopupDialogView?.HideAll();
+            RefreshHudState();
+        }
+
+        private void HandlePaytableClose()
+        {
+            _viewRoot?.PopupDialogView?.HideAll();
+            RefreshHudState();
+        }
+
+        private void RefreshAllViews()
+        {
+            RefreshHudState();
+            _viewRoot?.HudView?.SetWin(0);
+            _viewRoot?.HudView?.SetStatus("READY TO SPIN");
+            _viewRoot?.PopupDialogView?.HideAll();
+            _viewRoot?.LeverView?.SetPulled(false);
+        }
+
+        private void RefreshHudState()
+        {
+            if (_session == null || _viewRoot == null || _viewRoot.HudView == null)
+            {
+                return;
+            }
+
+            SlotWallet wallet = _session.Wallet;
+            _viewRoot.HudView.SetCredits(wallet.Credits);
+            _viewRoot.HudView.SetBet(wallet.CurrentBet);
+
+            bool isIdle = _session.State == SlotGameState.Idle;
+            bool canSpin = isIdle && (wallet.CanAffordCurrentBet || _session.NeedsRefill);
+            bool canDecrease = isIdle && wallet.CurrentBetIndex > 0;
+            bool canIncrease = isIdle && wallet.CurrentBetIndex < wallet.BetSteps.Count - 1;
+
+            _viewRoot.HudView.SetControlsInteractable(
+                canSpin: canSpin,
+                canDecreaseBet: canDecrease,
+                canIncreaseBet: canIncrease,
+                canOpenModals: isIdle,
+                canResetCredits: isIdle);
+
+            if (_viewRoot.LeverView != null && _viewRoot.LeverView.LeverButton != null)
+            {
+                _viewRoot.LeverView.LeverButton.interactable = canSpin;
+            }
+        }
+
+        private Sprite ResolveSymbolSprite(SymbolId symbolId)
+        {
+            if (_viewRoot != null && _viewRoot.Config != null &&
+                _viewRoot.Config.TryGetSymbolDefinition(symbolId, out SymbolDefinition def))
+            {
+                return def.Sprite;
+            }
+
+            return null;
+        }
+
+        private string GetSymbolDisplayName(SymbolId symbolId)
+        {
+            if (_viewRoot != null && _viewRoot.Config != null &&
+                _viewRoot.Config.TryGetSymbolDefinition(symbolId, out SymbolDefinition def))
+            {
+                return def.DisplayName;
+            }
+
+            return symbolId.ToString();
+        }
+
+        private void BindUiEvents()
+        {
+            if (_viewRoot == null)
+            {
+                return;
+            }
+
+            if (_viewRoot.HudView != null)
+            {
+                _viewRoot.HudView.SpinButton?.onClick.AddListener(HandleSpinRequested);
+                _viewRoot.HudView.BetDecreaseButton?.onClick.AddListener(OnBetDecreaseClicked);
+                _viewRoot.HudView.BetIncreaseButton?.onClick.AddListener(OnBetIncreaseClicked);
+                _viewRoot.HudView.PaytableButton?.onClick.AddListener(OpenPaytableModal);
+                _viewRoot.HudView.ResetCreditsButton?.onClick.AddListener(OpenResetCreditsPrompt);
+            }
+
+            if (_viewRoot.LeverView != null && _viewRoot.LeverView.LeverButton != null)
+            {
+                _viewRoot.LeverView.LeverButton.onClick.AddListener(HandleSpinRequested);
+            }
+
+            if (_viewRoot.PopupDialogView != null)
+            {
+                _viewRoot.PopupDialogView.PaytableCloseButton?.onClick.AddListener(HandlePaytableClose);
+                _viewRoot.PopupDialogView.YesButton?.onClick.AddListener(HandleConfirmYes);
+                _viewRoot.PopupDialogView.NoButton?.onClick.AddListener(HandleConfirmNo);
+            }
+        }
+
+        private void UnbindUiEvents()
+        {
+            if (_viewRoot == null)
+            {
+                return;
+            }
+
+            if (_viewRoot.HudView != null)
+            {
+                _viewRoot.HudView.SpinButton?.onClick.RemoveListener(HandleSpinRequested);
+                _viewRoot.HudView.BetDecreaseButton?.onClick.RemoveListener(OnBetDecreaseClicked);
+                _viewRoot.HudView.BetIncreaseButton?.onClick.RemoveListener(OnBetIncreaseClicked);
+                _viewRoot.HudView.PaytableButton?.onClick.RemoveListener(OpenPaytableModal);
+                _viewRoot.HudView.ResetCreditsButton?.onClick.RemoveListener(OpenResetCreditsPrompt);
+            }
+
+            if (_viewRoot.LeverView != null && _viewRoot.LeverView.LeverButton != null)
+            {
+                _viewRoot.LeverView.LeverButton.onClick.RemoveListener(HandleSpinRequested);
+            }
+
+            if (_viewRoot.PopupDialogView != null)
+            {
+                _viewRoot.PopupDialogView.PaytableCloseButton?.onClick.RemoveListener(HandlePaytableClose);
+                _viewRoot.PopupDialogView.YesButton?.onClick.RemoveListener(HandleConfirmYes);
+                _viewRoot.PopupDialogView.NoButton?.onClick.RemoveListener(HandleConfirmNo);
+            }
+        }
+
+        private void OnBetDecreaseClicked() => HandleBetDelta(-1);
+        private void OnBetIncreaseClicked() => HandleBetDelta(1);
+    }
+}

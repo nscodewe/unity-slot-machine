@@ -28,6 +28,7 @@ namespace SlotMachine.Runtime
         public TMP_Text ConfirmMessageText => _confirmMessageText;
         public Button YesButton => _yesButton;
         public Button NoButton => _noButton;
+        public bool IsAnyModalOpen => _modalBackdrop != null && _modalBackdrop.activeSelf;
 
         public void ConfigureReferences(
             GameObject modalBackdrop,

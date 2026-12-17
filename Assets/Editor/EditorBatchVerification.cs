@@ -79,10 +79,12 @@ namespace SlotMachine.Editor
             }
 
             SlotMachineViewRoot root = UnityEngine.Object.FindAnyObjectByType<SlotMachineViewRoot>();
-            if (root == null || root.Config == null || root.Reels == null || root.Reels.Length != 3 ||
+            SlotMachineController controller = UnityEngine.Object.FindAnyObjectByType<SlotMachineController>();
+            if (root == null || controller == null || controller.ViewRoot != root ||
+                root.Config == null || root.Reels == null || root.Reels.Length != 3 ||
                 root.LeverView == null || root.HudView == null || root.PopupDialogView == null)
             {
-                throw new InvalidOperationException("SlotMachineViewRoot is missing required serialized references.");
+                throw new InvalidOperationException("SlotMachineViewRoot or SlotMachineController is missing required serialized references.");
             }
 
             for (int i = 0; i < root.Reels.Length; i++)

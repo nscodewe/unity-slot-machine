@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using SlotMachine.Core;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -34,6 +36,31 @@ namespace SlotMachine.Runtime
             _glassOverlay = glassOverlay;
             _cells = cells ?? new List<SymbolCellView>();
             _cellPitch = Mathf.Max(1f, cellPitch);
+        }
+
+        public SymbolCellView CenterCell => _cells.Count >= 5 ? _cells[2] : (_cells.Count >= 3 ? _cells[1] : null);
+
+        public void ShowOutcomeImmediate(ReelStrip strip, int stopIndex, Func<SymbolId, Sprite> spriteResolver)
+        {
+            if (strip == null || spriteResolver == null || _cells.Count < 3)
+            {
+                return;
+            }
+
+            if (_symbolContainer != null)
+            {
+                _symbolContainer.anchoredPosition = Vector2.zero;
+            }
+
+            // Bottom-to-top strip: index 2 is center (stopIndex), +1 is above, -1 is below.
+            int centerIndex = _cells.Count >= 5 ? 2 : 1;
+            for (int i = 0; i < _cells.Count; i++)
+            {
+                int offset = i - centerIndex;
+                // Moving upward on screen (+offset) shows earlier/previous symbols on the downward-spinning strip.
+                SymbolId symbol = strip.GetSymbolAt(stopIndex - offset);
+                _cells[i].SetSprite(spriteResolver(symbol));
+            }
         }
 
         public void SetStaticPreviewSprites(Sprite top, Sprite center, Sprite bottom)

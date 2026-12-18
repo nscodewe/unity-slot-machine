@@ -430,6 +430,7 @@ namespace SlotMachine.Editor
             safeRt.sizeDelta = new Vector2(1568f, 920f);
 
             SlotMachineViewRoot viewRoot = canvasObj.AddComponent<SlotMachineViewRoot>();
+            RetroSoundBank soundBank = canvasObj.AddComponent<RetroSoundBank>();
 
             // Build Cabinet + Reels + Lever in the center
             ReelView[] reels = BuildCabinetSection(safeRt, config, sprites, font, out LeverView leverView, out Image paylineHighlight);
@@ -440,7 +441,7 @@ namespace SlotMachine.Editor
             // Build Modal Popups (Paytable + Yes/No Confirm)
             PopupDialogView popupView = BuildPopupSection(canvasRt, config, sprites, font);
 
-            viewRoot.ConfigureReferences(config, reels, leverView, hudView, popupView);
+            viewRoot.ConfigureReferences(config, reels, leverView, hudView, popupView, soundBank);
 
             SlotMachineController controller = canvasObj.AddComponent<SlotMachineController>();
             controller.ConfigureReferences(viewRoot);
@@ -633,16 +634,31 @@ namespace SlotMachine.Editor
             rightRt.sizeDelta = new Vector2(305f, 680f);
 
             VerticalLayoutGroup rightVlg = rightCol.AddComponent<VerticalLayoutGroup>();
-            rightVlg.spacing = 16f;
+            rightVlg.spacing = 12f;
             rightVlg.childAlignment = TextAnchor.MiddleCenter;
             rightVlg.childControlWidth = true;
             rightVlg.childControlHeight = true;
             rightVlg.childForceExpandWidth = true;
             rightVlg.childForceExpandHeight = false;
 
-            Button spinButton = CreateBoxButton("SpinButton", rightRt, sprites.MiddleBox, font, "SPIN", "SPACE OR LEVER", 124f, 36f, GoldAccentColor);
-            Button paytableButton = CreateBoxButton("PaytableButton", rightRt, sprites.MiddleBox, font, "PAYTABLE", null, 76f, 24f, CreamTextColor);
-            Button resetButton = CreateBoxButton("ResetCreditsButton", rightRt, sprites.MiddleBox, font, "RESET CREDITS", null, 76f, 22f, CreamTextColor);
+            Button spinButton = CreateBoxButton("SpinButton", rightRt, sprites.MiddleBox, font, "SPIN", "SPACE OR LEVER", 112f, 35f, GoldAccentColor);
+            Button paytableButton = CreateBoxButton("PaytableButton", rightRt, sprites.MiddleBox, font, "PAYTABLE", null, 76f, 23f, CreamTextColor);
+            Button resetButton = CreateBoxButton("ResetCreditsButton", rightRt, sprites.MiddleBox, font, "RESET CREDITS", null, 76f, 21f, CreamTextColor);
+
+            GameObject utilRow = CreateUiObject("UtilityRow", rightRt);
+            LayoutElement utilLe = utilRow.AddComponent<LayoutElement>();
+            utilLe.preferredHeight = 64f;
+            HorizontalLayoutGroup utilHlg = utilRow.AddComponent<HorizontalLayoutGroup>();
+            utilHlg.spacing = 10f;
+            utilHlg.childControlWidth = true;
+            utilHlg.childControlHeight = true;
+            utilHlg.childForceExpandWidth = true;
+            utilHlg.childForceExpandHeight = true;
+
+            Button autoSpinButton = CreateBoxButton("AutoSpinButton", utilRow.GetComponent<RectTransform>(), sprites.PopupBox, font, "AUTO: OFF", null, 64f, 16f, CreamTextColor, 130f);
+            TMP_Text autoSpinLabel = autoSpinButton.GetComponentInChildren<TMP_Text>();
+            Button muteButton = CreateBoxButton("MuteButton", utilRow.GetComponent<RectTransform>(), sprites.PopupBox, font, "SOUND: ON", null, 64f, 16f, CreamTextColor, 130f);
+            TMP_Text muteLabel = muteButton.GetComponentInChildren<TMP_Text>();
 
             BuildMiniPaytableCard(rightRt, config, sprites.PopupBox, font);
 
@@ -656,7 +672,11 @@ namespace SlotMachine.Editor
                 betDecBtn,
                 betIncBtn,
                 paytableButton,
-                resetButton);
+                resetButton,
+                autoSpinButton,
+                autoSpinLabel,
+                muteButton,
+                muteLabel);
 
             return hudView;
         }
@@ -669,7 +689,7 @@ namespace SlotMachine.Editor
         {
             GameObject card = CreateUiObject("QuickPaytableCard", parent);
             LayoutElement le = card.AddComponent<LayoutElement>();
-            le.preferredHeight = 350f;
+            le.preferredHeight = 326f;
             Image cardBg = card.AddComponent<Image>();
             cardBg.sprite = popupSprite;
             cardBg.type = Image.Type.Sliced;
@@ -693,7 +713,7 @@ namespace SlotMachine.Editor
                 SymbolDefinition def = config.Symbols[i];
                 GameObject row = CreateUiObject($"MiniRow_{def.Id}", card.GetComponent<RectTransform>());
                 LayoutElement rowLe = row.AddComponent<LayoutElement>();
-                rowLe.preferredHeight = 58f;
+                rowLe.preferredHeight = 52f;
 
                 Image rowBg = row.AddComponent<Image>();
                 rowBg.color = new Color(0.08f, 0.06f, 0.2f, 0.65f);
@@ -923,7 +943,8 @@ namespace SlotMachine.Editor
             string subtitle,
             float height,
             float fontSize,
-            Color labelColor)
+            Color labelColor,
+            float textWidth = 255f)
         {
             GameObject btnObj = CreateUiObject(name, parent);
             LayoutElement le = btnObj.AddComponent<LayoutElement>();
@@ -947,14 +968,14 @@ namespace SlotMachine.Editor
             TMP_Text text = CreateTmpText("Label", btnRt, font, label, fontSize, FontStyles.Bold, labelColor, TextAlignmentOptions.Center);
             RectTransform textRt = text.GetComponent<RectTransform>();
             textRt.anchoredPosition = string.IsNullOrEmpty(subtitle) ? Vector2.zero : new Vector2(0f, 12f);
-            textRt.sizeDelta = new Vector2(255f, 48f);
+            textRt.sizeDelta = new Vector2(textWidth, 48f);
 
             if (!string.IsNullOrEmpty(subtitle))
             {
                 TMP_Text sub = CreateTmpText("Subtitle", btnRt, font, subtitle, 12.5f, FontStyles.Bold, LabelAccentColor, TextAlignmentOptions.Center);
                 RectTransform subRt = sub.GetComponent<RectTransform>();
                 subRt.anchoredPosition = new Vector2(0f, -22f);
-                subRt.sizeDelta = new Vector2(255f, 22f);
+                subRt.sizeDelta = new Vector2(textWidth, 22f);
             }
 
             return btn;

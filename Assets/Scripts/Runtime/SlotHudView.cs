@@ -22,6 +22,10 @@ namespace SlotMachine.Runtime
         [SerializeField] private Button _betIncreaseButton;
         [SerializeField] private Button _paytableButton;
         [SerializeField] private Button _resetCreditsButton;
+        [SerializeField] private Button _autoSpinButton;
+        [SerializeField] private TMP_Text _autoSpinLabel;
+        [SerializeField] private Button _muteButton;
+        [SerializeField] private TMP_Text _muteLabel;
 
         public TMP_Text CreditsValueText => _creditsValueText;
         public TMP_Text BetValueText => _betValueText;
@@ -33,6 +37,8 @@ namespace SlotMachine.Runtime
         public Button BetIncreaseButton => _betIncreaseButton;
         public Button PaytableButton => _paytableButton;
         public Button ResetCreditsButton => _resetCreditsButton;
+        public Button AutoSpinButton => _autoSpinButton;
+        public Button MuteButton => _muteButton;
 
         public void ConfigureReferences(
             TMP_Text creditsValueText,
@@ -44,7 +50,11 @@ namespace SlotMachine.Runtime
             Button betDecreaseButton,
             Button betIncreaseButton,
             Button paytableButton,
-            Button resetCreditsButton)
+            Button resetCreditsButton,
+            Button autoSpinButton = null,
+            TMP_Text autoSpinLabel = null,
+            Button muteButton = null,
+            TMP_Text muteLabel = null)
         {
             _creditsValueText = creditsValueText;
             _betValueText = betValueText;
@@ -56,6 +66,34 @@ namespace SlotMachine.Runtime
             _betIncreaseButton = betIncreaseButton;
             _paytableButton = paytableButton;
             _resetCreditsButton = resetCreditsButton;
+            _autoSpinButton = autoSpinButton;
+            _autoSpinLabel = autoSpinLabel;
+            _muteButton = muteButton;
+            _muteLabel = muteLabel;
+        }
+
+        public void SetAutoSpinState(bool enabled)
+        {
+            if (_autoSpinLabel != null)
+            {
+                _autoSpinLabel.text = enabled ? "AUTO: ON" : "AUTO: OFF";
+            }
+        }
+
+        public void SetMuteState(bool muted)
+        {
+            if (_muteLabel != null)
+            {
+                _muteLabel.text = muted ? "SOUND: OFF" : "SOUND: ON";
+            }
+        }
+
+        public void SetWinScale(float uniformScale)
+        {
+            if (_winValueText != null)
+            {
+                _winValueText.transform.localScale = new Vector3(uniformScale, uniformScale, 1f);
+            }
         }
 
         public void SetCredits(int credits)

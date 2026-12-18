@@ -23,6 +23,8 @@ namespace SlotMachine.Runtime
         private SlotGameSession _session;
         private PendingConfirmAction _pendingConfirmAction;
         private Coroutine _spinSequenceCoroutine;
+        private bool _autoSpinEnabled;
+        private float _nextAutoSpinTime;
 
         public SlotGameSession Session => _session;
         public SlotMachineViewRoot ViewRoot => _viewRoot;
@@ -64,6 +66,19 @@ namespace SlotMachine.Runtime
             if (SlotInputHelper.WasSpinShortcutPressedThisFrame())
             {
                 HandleSpinRequested();
+                return;
+            }
+
+            if (_autoSpinEnabled && _session.State == SlotGameState.Idle && Time.unscaledTime >= _nextAutoSpinTime)
+            {
+                if (_session.Wallet.CanAffordCurrentBet)
+                {
+                    HandleSpinRequested();
+                }
+                else
+                {
+                    SetAutoSpin(false);
+                }
             }
         }
 
@@ -85,6 +100,7 @@ namespace SlotMachine.Runtime
 
             _session = SlotGameSession.FromConfig(_viewRoot.Config, randomProvider ?? new SystemRandomProvider());
             _pendingConfirmAction = PendingConfirmAction.None;
+            _autoSpinEnabled = false;
             RefreshAllViews();
         }
 
@@ -128,6 +144,7 @@ namespace SlotMachine.Runtime
             RefreshHudState();
             _viewRoot.HudView?.SetWin(0);
             _viewRoot.HudView?.SetStatus("SPINNING...");
+            _viewRoot.SoundBank?.PlaySpinStart();
 
             _spinSequenceCoroutine = StartCoroutine(RunSpinSequenceCoroutine(outcome));
         }
@@ -140,33 +157,38 @@ namespace SlotMachine.Runtime
             float stagger = _viewRoot.Config.ReelStopStaggerSeconds;
             float speed = _viewRoot.Config.SpinSpeedSymbolsPerSecond;
 
-            var reelCoroutines = new Coroutine[_viewRoot.Reels.Length];
+            int remainingReels = _viewRoot.Reels.Length;
             for (int i = 0; i < _viewRoot.Reels.Length; i++)
             {
-                ReelView reel = _viewRoot.Reels[i];
+                int reelIndex = i;
+                ReelView reel = _viewRoot.Reels[reelIndex];
                 if (reel != null)
                 {
-                    float duration = baseDuration + (i * stagger);
-                    reelCoroutines[i] = StartCoroutine(reel.SpinToStopCoroutine(
-                        _session.ReelStrips[i],
-                        outcome.StopIndices[i],
-                        ResolveSymbolSprite,
+                    float duration = baseDuration + (reelIndex * stagger);
+                    StartCoroutine(RunSingleReelCoroutine(
+                        reelIndex,
+                        reel,
+                        _session.ReelStrips[reelIndex],
+                        outcome.StopIndices[reelIndex],
                         duration,
-                        speed));
+                        speed,
+                        () => remainingReels--));
+                }
+                else
+                {
+                    remainingReels--;
                 }
             }
 
-            for (int i = 0; i < reelCoroutines.Length; i++)
+            while (remainingReels > 0)
             {
-                if (reelCoroutines[i] != null)
-                {
-                    yield return reelCoroutines[i];
-                }
+                yield return null;
             }
 
             WinResult result = _session.CompleteSpinAnimation();
             if (result.IsWin)
             {
+                _viewRoot.SoundBank?.PlayWinJingle(result.MatchedSymbol == SymbolId.Seven);
                 yield return StartCoroutine(PresentWinCoroutine(result));
                 _session.FinishWinPresentation();
             }
@@ -179,10 +201,29 @@ namespace SlotMachine.Runtime
 
             if (_session.NeedsRefill)
             {
+                SetAutoSpin(false);
                 OpenRefillPrompt();
+            }
+            else if (_autoSpinEnabled)
+            {
+                _nextAutoSpinTime = Time.unscaledTime + 0.45f;
             }
 
             _spinSequenceCoroutine = null;
+        }
+
+        private IEnumerator RunSingleReelCoroutine(
+            int reelIndex,
+            ReelView reel,
+            ReelStrip strip,
+            int stopIndex,
+            float duration,
+            float speed,
+            Action onCompleted)
+        {
+            yield return StartCoroutine(reel.SpinToStopCoroutine(strip, stopIndex, ResolveSymbolSprite, duration, speed));
+            _viewRoot.SoundBank?.PlayReelStop(reelIndex);
+            onCompleted?.Invoke();
         }
 
         private IEnumerator PresentWinCoroutine(WinResult result)
@@ -203,9 +244,10 @@ namespace SlotMachine.Runtime
                 int displayedWin = Mathf.RoundToInt(Mathf.Lerp(0f, result.Payout, t));
                 _viewRoot.HudView?.SetWin(displayedWin);
 
-                // Pulse payline highlight and center symbol cells cleanly.
+                // Pulse payline highlight, win counter, and center symbol cells cleanly.
                 float pulse = Mathf.Sin(t * Mathf.PI * 3f) * 0.5f + 0.5f;
                 _viewRoot.HudView?.SetPaylineHighlight(new Color(1f, 0.84f, 0.25f, Mathf.Lerp(0.14f, 0.44f, pulse)));
+                _viewRoot.HudView?.SetWinScale(1f + (0.12f * Mathf.Sin(t * Mathf.PI * 2f)));
 
                 float cellScale = 1f + (0.12f * Mathf.Sin(t * Mathf.PI * 3f));
                 SetAllCenterCellScale(cellScale);
@@ -214,6 +256,7 @@ namespace SlotMachine.Runtime
             }
 
             _viewRoot.HudView?.SetWin(result.Payout);
+            _viewRoot.HudView?.SetWinScale(1f);
             _viewRoot.HudView?.SetPaylineHighlight(new Color(1f, 0.84f, 0.25f, 0.08f));
             SetAllCenterCellScale(1f);
         }
@@ -240,6 +283,7 @@ namespace SlotMachine.Runtime
 
             if (_session.TryAdjustBet(delta))
             {
+                _viewRoot.SoundBank?.PlayBetClick();
                 RefreshHudState();
                 _viewRoot.HudView?.SetStatus($"BET SET TO {_session.Wallet.CurrentBet:N0}");
             }
@@ -330,8 +374,33 @@ namespace SlotMachine.Runtime
             RefreshHudState();
             _viewRoot?.HudView?.SetWin(0);
             _viewRoot?.HudView?.SetStatus("READY TO SPIN");
+            _viewRoot?.HudView?.SetAutoSpinState(_autoSpinEnabled);
+            _viewRoot?.HudView?.SetMuteState(_viewRoot.SoundBank != null && _viewRoot.SoundBank.IsMuted);
             _viewRoot?.PopupDialogView?.HideAll();
             _viewRoot?.LeverView?.SetPulled(false);
+        }
+
+        private void ToggleAutoSpin()
+        {
+            SetAutoSpin(!_autoSpinEnabled);
+        }
+
+        private void SetAutoSpin(bool enabled)
+        {
+            _autoSpinEnabled = enabled;
+            _nextAutoSpinTime = Time.unscaledTime + 0.1f;
+            _viewRoot?.HudView?.SetAutoSpinState(_autoSpinEnabled);
+        }
+
+        private void ToggleMute()
+        {
+            if (_viewRoot?.SoundBank == null)
+            {
+                return;
+            }
+
+            bool muted = _viewRoot.SoundBank.ToggleMute();
+            _viewRoot.HudView?.SetMuteState(muted);
         }
 
         private void RefreshHudState()
@@ -399,6 +468,8 @@ namespace SlotMachine.Runtime
                 _viewRoot.HudView.BetIncreaseButton?.onClick.AddListener(OnBetIncreaseClicked);
                 _viewRoot.HudView.PaytableButton?.onClick.AddListener(OpenPaytableModal);
                 _viewRoot.HudView.ResetCreditsButton?.onClick.AddListener(OpenResetCreditsPrompt);
+                _viewRoot.HudView.AutoSpinButton?.onClick.AddListener(ToggleAutoSpin);
+                _viewRoot.HudView.MuteButton?.onClick.AddListener(ToggleMute);
             }
 
             if (_viewRoot.LeverView != null && _viewRoot.LeverView.LeverButton != null)
@@ -428,6 +499,8 @@ namespace SlotMachine.Runtime
                 _viewRoot.HudView.BetIncreaseButton?.onClick.RemoveListener(OnBetIncreaseClicked);
                 _viewRoot.HudView.PaytableButton?.onClick.RemoveListener(OpenPaytableModal);
                 _viewRoot.HudView.ResetCreditsButton?.onClick.RemoveListener(OpenResetCreditsPrompt);
+                _viewRoot.HudView.AutoSpinButton?.onClick.RemoveListener(ToggleAutoSpin);
+                _viewRoot.HudView.MuteButton?.onClick.RemoveListener(ToggleMute);
             }
 
             if (_viewRoot.LeverView != null && _viewRoot.LeverView.LeverButton != null)

@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -17,8 +18,28 @@ namespace SlotMachine.Runtime
         [SerializeField] private Vector2 _downAnchoredPosition;
         [SerializeField] private Vector2 _downSize;
 
+        private Coroutine _pullCoroutine;
+
         public Image LeverImage => _leverImage;
         public Button LeverButton => _leverButton;
+
+        public void PlayPullAnimation(float holdDownSeconds = 0.28f)
+        {
+            if (_pullCoroutine != null)
+            {
+                StopCoroutine(_pullCoroutine);
+            }
+
+            _pullCoroutine = StartCoroutine(PullRoutine(Mathf.Max(0.08f, holdDownSeconds)));
+        }
+
+        private IEnumerator PullRoutine(float holdDownSeconds)
+        {
+            SetPulled(true);
+            yield return new WaitForSeconds(holdDownSeconds);
+            SetPulled(false);
+            _pullCoroutine = null;
+        }
 
         public void ConfigureReferences(
             Image leverImage,

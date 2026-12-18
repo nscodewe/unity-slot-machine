@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using SlotMachine.Core;
 using UnityEngine;
 
@@ -21,6 +22,7 @@ namespace SlotMachine.Runtime
 
         private SlotGameSession _session;
         private PendingConfirmAction _pendingConfirmAction;
+        private Coroutine _spinSequenceCoroutine;
 
         public SlotGameSession Session => _session;
         public SlotMachineViewRoot ViewRoot => _viewRoot;
@@ -75,6 +77,12 @@ namespace SlotMachine.Runtime
                 return;
             }
 
+            if (_spinSequenceCoroutine != null)
+            {
+                StopCoroutine(_spinSequenceCoroutine);
+                _spinSequenceCoroutine = null;
+            }
+
             _session = SlotGameSession.FromConfig(_viewRoot.Config, randomProvider ?? new SystemRandomProvider());
             _pendingConfirmAction = PendingConfirmAction.None;
             RefreshAllViews();
@@ -118,12 +126,42 @@ namespace SlotMachine.Runtime
 
             // Update credits immediately on bet deduction and lock controls.
             RefreshHudState();
+            _viewRoot.HudView?.SetWin(0);
             _viewRoot.HudView?.SetStatus("SPINNING...");
 
-            // M3 immediate outcome display: sync each ReelView to the exact RNG stop index.
+            _spinSequenceCoroutine = StartCoroutine(RunSpinSequenceCoroutine(outcome));
+        }
+
+        private IEnumerator RunSpinSequenceCoroutine(SpinOutcome outcome)
+        {
+            _viewRoot.LeverView?.PlayPullAnimation();
+
+            float baseDuration = _viewRoot.Config.BaseSpinDurationSeconds;
+            float stagger = _viewRoot.Config.ReelStopStaggerSeconds;
+            float speed = _viewRoot.Config.SpinSpeedSymbolsPerSecond;
+
+            var reelCoroutines = new Coroutine[_viewRoot.Reels.Length];
             for (int i = 0; i < _viewRoot.Reels.Length; i++)
             {
-                _viewRoot.Reels[i]?.ShowOutcomeImmediate(_session.ReelStrips[i], outcome.StopIndices[i], ResolveSymbolSprite);
+                ReelView reel = _viewRoot.Reels[i];
+                if (reel != null)
+                {
+                    float duration = baseDuration + (i * stagger);
+                    reelCoroutines[i] = StartCoroutine(reel.SpinToStopCoroutine(
+                        _session.ReelStrips[i],
+                        outcome.StopIndices[i],
+                        ResolveSymbolSprite,
+                        duration,
+                        speed));
+                }
+            }
+
+            for (int i = 0; i < reelCoroutines.Length; i++)
+            {
+                if (reelCoroutines[i] != null)
+                {
+                    yield return reelCoroutines[i];
+                }
             }
 
             WinResult result = _session.CompleteSpinAnimation();
@@ -145,6 +183,8 @@ namespace SlotMachine.Runtime
             {
                 OpenRefillPrompt();
             }
+
+            _spinSequenceCoroutine = null;
         }
 
         public void HandleBetDelta(int delta)

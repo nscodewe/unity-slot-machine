@@ -167,9 +167,7 @@ namespace SlotMachine.Runtime
             WinResult result = _session.CompleteSpinAnimation();
             if (result.IsWin)
             {
-                string symbolName = GetSymbolDisplayName(result.MatchedSymbol);
-                _viewRoot.HudView?.SetWin(result.Payout);
-                _viewRoot.HudView?.SetStatus($"WIN! 3x {symbolName} (+{result.Payout:N0})");
+                yield return StartCoroutine(PresentWinCoroutine(result));
                 _session.FinishWinPresentation();
             }
             else
@@ -185,6 +183,52 @@ namespace SlotMachine.Runtime
             }
 
             _spinSequenceCoroutine = null;
+        }
+
+        private IEnumerator PresentWinCoroutine(WinResult result)
+        {
+            string symbolName = GetSymbolDisplayName(result.MatchedSymbol);
+            string prefix = result.MatchedSymbol == SymbolId.Seven ? "JACKPOT!" : "WIN!";
+            _viewRoot.HudView?.SetStatus($"{prefix} 3x {symbolName} (+{result.Payout:N0})");
+            RefreshHudState();
+
+            const float presentationSeconds = 0.75f;
+            float elapsed = 0f;
+
+            while (elapsed < presentationSeconds)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / presentationSeconds);
+
+                int displayedWin = Mathf.RoundToInt(Mathf.Lerp(0f, result.Payout, t));
+                _viewRoot.HudView?.SetWin(displayedWin);
+
+                // Pulse payline highlight and center symbol cells cleanly.
+                float pulse = Mathf.Sin(t * Mathf.PI * 3f) * 0.5f + 0.5f;
+                _viewRoot.HudView?.SetPaylineHighlight(new Color(1f, 0.84f, 0.25f, Mathf.Lerp(0.14f, 0.44f, pulse)));
+
+                float cellScale = 1f + (0.12f * Mathf.Sin(t * Mathf.PI * 3f));
+                SetAllCenterCellScale(cellScale);
+
+                yield return null;
+            }
+
+            _viewRoot.HudView?.SetWin(result.Payout);
+            _viewRoot.HudView?.SetPaylineHighlight(new Color(1f, 0.84f, 0.25f, 0.08f));
+            SetAllCenterCellScale(1f);
+        }
+
+        private void SetAllCenterCellScale(float scale)
+        {
+            if (_viewRoot == null || _viewRoot.Reels == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < _viewRoot.Reels.Length; i++)
+            {
+                _viewRoot.Reels[i]?.SetCenterCellScale(scale);
+            }
         }
 
         public void HandleBetDelta(int delta)

@@ -44,6 +44,15 @@ namespace SlotMachine.Runtime
             _cellPitch = Mathf.Max(1f, cellPitch);
         }
 
+        public void SetCenterCellScale(float uniformScale)
+        {
+            SymbolCellView center = CenterCell;
+            if (center != null)
+            {
+                center.transform.localScale = new Vector3(uniformScale, uniformScale, 1f);
+            }
+        }
+
         public void ShowOutcomeImmediate(ReelStrip strip, int stopIndex, Func<SymbolId, Sprite> spriteResolver)
         {
             if (strip == null || spriteResolver == null || _cells.Count < 3)
